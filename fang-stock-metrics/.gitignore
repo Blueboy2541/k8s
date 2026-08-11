@@ -1,4 +1,6 @@
-# Local run artifacts - the real list lives on the PVC in-cluster.
+# Local run artifacts - the real state lives on the PVC in-cluster.
 tickers.json
 tickers.json.tmp
+trading.json
+trading.json.tmp
 __pycache__/

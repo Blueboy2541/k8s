@@ -664,3 +664,89 @@ Commands used during the session, grouped by area rather than chronologically.
   allowed - always follow redirects and print the final URL when debugging a proxy.
 - **The check-runs annotations endpoint** returned the real GitHub Actions failure text
   without authentication, when `/logs` required a token and returned 403.
+
+---
+
+# Appendix — HTTP status codes for troubleshooting
+
+Status codes group by first digit: `1xx` informational, `2xx` success, `3xx` redirection,
+`4xx` client error, `5xx` server error.
+
+## 4xx - nominally the client's fault
+
+| Code | Means | Usually at fault | Check |
+|---|---|---|---|
+| `400` | Malformed request | **Client** | Bad JSON, broken headers |
+| `401` | Not authenticated | **Client** | Missing/expired credentials |
+| `403` | Authenticated, not permitted | **Server config** | Permissions/scopes on the server |
+| `404` | No such route | **Either** | Client typo, or proxy routing |
+| `405` | Wrong verb | **Client** | HEAD/POST sent where only GET works |
+| `409` | Conflict | **Client** | Stale version, duplicate resource |
+| `413` | Body too large | **Proxy config** | `proxy-body-size` on the ingress |
+| `422` | Understood but invalid | **Client** | Validation rules |
+| `429` | Rate limited | **Client behaviour**, server policy | Back off; `Retry-After` |
+
+## 5xx - nominally the server's fault
+
+| Code | Means | Usually at fault | Check |
+|---|---|---|---|
+| `500` | Unhandled exception | **App code** | Logs - it crashed mid-request |
+| `502` | Proxy reached nothing | **Backend pod** | Pod down, wrong port |
+| `503` | No healthy backend | **Service/selector** | Endpoints list is empty |
+| `504` | Backend too slow | **App performance** | Slow query, hung process |
+
+## Where the 4xx/5xx heuristic misleads
+
+"4xx = client, 5xx = server" breaks in exactly the cases worth debugging.
+
+The GHCR `403` was the clearest example: a 4xx, so nominally the client's fault - but the
+token was valid, the image built, the push well-formed. The fix was a **repository setting
+on GitHub's side**. That is the general shape of `403`: the client is told off, but the
+remedy is almost always server-side permissions.
+
+`404` genuinely straddles. Both appeared in one session - nginx's was *proxy config* (no
+matching Ingress rule), Prometheus's was *the app* (serving at a different prefix than
+requested). Neither was a client mistake.
+
+Better framing: **4xx means the server understood and declined; 5xx means it failed before
+it could decide.** Whose *configuration* needs changing is a separate question the status
+code does not answer.
+
+## The 502 / 503 / 504 split, by layer
+
+The single most useful distinction for anything behind a proxy:
+
+| Code | Layer that failed | Meaning |
+|---|---|---|
+| `502` | **Pod** | Connection refused or garbage response - nothing listening |
+| `503` | **Service** | No endpoints at all - selector matches nothing ready |
+| `504` | **App** | Connected fine, never answered in time |
+
+Nobody home / no address to try / someone home but not answering.
+
+```bash
+kubectl get endpoints <svc>     # 503 -> this is empty
+kubectl get pods -l app=<x>     # 502 -> not Running or not Ready
+kubectl logs -l app=<x>         # 504 -> what is it stuck on
+```
+
+## Codes seen during this session
+
+| Code | Where |
+|---|---|
+| `200` | `/stocks` routing through the ingress |
+| `302` | Prometheus redirecting `/graph` to `/query` |
+| `403` | GHCR rejecting the push - token lacked `packages:write` |
+| `404` | nginx default backend, and later Prometheus itself |
+| `405` | `curl -I` sending HEAD, which Prometheus does not accept |
+| `502` | nginx reaching Grafana's Service but getting no answer - pod not ready |
+
+**Same status, different source.** Both 404s were distinguishable by their body:
+
+```
+text/html,  146 bytes  -> nginx default backend (never reached the app)
+text/plain,  19 bytes  -> Prometheus's own 404 (routing worked, path was wrong)
+```
+
+When a status is ambiguous, check `Content-Type` and `Content-Length` - that observation is
+what proved the ingress routing was correct and the problem was Prometheus's own config.
