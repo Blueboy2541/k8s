@@ -3,6 +3,7 @@
 Feature modules:
     config.py     environment-driven settings
     portfolio.py  holdings, quote cache, position metrics
+    sparkline.py  24h price sparklines from Prometheus history
     trading.py    virtual cash, buy/sell, trade ledger  (Flask blueprint)
     ui.py         shared stylesheet and page header
 """
@@ -20,6 +21,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import config
 import portfolio
+import sparkline
 import trading
 import ui
 
@@ -108,7 +110,7 @@ PAGE = (
 <div class="scroll">
 <table>
   <tr>
-    <th>Ticker</th><th>Price</th><th>Day</th><th>Range</th>
+    <th>Ticker</th><th>Price</th><th>24h</th><th>Day</th><th>Range</th>
     <th>Qty</th><th>Avg cost</th><th>Value</th><th>P&amp;L</th>
     <th>Trade</th><th></th>
   </tr>
@@ -117,6 +119,7 @@ PAGE = (
     <td class="sym">{{ row.symbol }}</td>
     <td>{% if row.price is none %}<span class="muted">&mdash;</span>
         {% else %}${{ '%.2f'|format(row.price) }}{% endif %}</td>
+    <td>{{ row.spark }}</td>
     <td class="{{ 'up' if row.change_percent >= 0 else 'down' }}">
       {% if row.price is none %}<span class="muted">&mdash;</span>
       {% else %}{{ '+' if row.change_percent >= 0 else '' }}{{ '%.2f'|format(row.change_percent) }}%{% endif %}
@@ -140,7 +143,7 @@ PAGE = (
   </tr>
   {% endfor %}
   {% if not rows %}
-  <tr><td colspan="10" class="muted">Nothing tracked yet.</td></tr>
+  <tr><td colspan="11" class="muted">Nothing tracked yet.</td></tr>
   {% endif %}
 </table>
 </div>
@@ -178,6 +181,7 @@ PAGE = (
 def index():
     holdings = portfolio.get_holdings()
     quotes = portfolio.get_quotes()
+    history = sparkline.get_history()
 
     rows = []
     total_value = total_cost = 0.0
@@ -192,6 +196,7 @@ def index():
                 "quantity": holding.quantity,
                 "cost_basis": holding.cost_basis,
                 "price": price,
+                "spark": sparkline.svg(history.get(holding.symbol, [])),
                 "change_percent": quote["change_percent"] if quote else 0.0,
                 "high": quote["high"] if quote else 0.0,
                 "low": quote["low"] if quote else 0.0,

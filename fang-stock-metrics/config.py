@@ -21,6 +21,11 @@ STARTING_CASH = float(os.environ.get("STARTING_CASH", "100000"))
 FINNHUB_API_KEY = os.environ["FINNHUB_API_KEY"]
 FINNHUB_QUOTE_URL = "https://finnhub.io/api/v1/quote"
 
+# Source of the 24h sparklines. Prometheus runs under the /prometheus path prefix.
+PROMETHEUS_URL = os.environ.get(
+    "PROMETHEUS_URL", "http://prometheus.monitoring.svc:9090/prometheus"
+).rstrip("/")
+
 # Keep the on-disk trade ledger bounded. Realised P&L is tracked separately, so
 # truncating history never loses money accounting.
 MAX_TRADE_HISTORY = 500

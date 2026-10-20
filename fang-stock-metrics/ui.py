@@ -49,6 +49,11 @@ STYLE = """
                    gap: 0.2rem; }
   footer { margin-top: 2rem; font-size: 0.85rem; color: #888; }
   .scroll { overflow-x: auto; }
+  svg.spark { display: block; margin-left: auto; overflow: visible; }
+  svg.spark polyline { fill: none; stroke-width: 1.5; stroke-linejoin: round;
+                       stroke-linecap: round; }
+  svg.spark.up polyline { stroke: var(--up); }
+  svg.spark.down polyline { stroke: var(--down); }
 """
 
 HEAD = (
