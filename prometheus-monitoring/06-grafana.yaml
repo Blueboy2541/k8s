@@ -8,9 +8,13 @@ data:
     apiVersion: 1
     datasources:
       - name: Prometheus
+        # Fixed uid so provisioned dashboards can reference this datasource.
+        uid: prometheus
         type: prometheus
         access: proxy
-        url: http://prometheus.monitoring.svc:9090
+        # Prometheus runs with --web.external-url=.../prometheus, so its API lives
+        # under that prefix too. Without it every query returns 404.
+        url: http://prometheus.monitoring.svc:9090/prometheus
         isDefault: true
 ---
 apiVersion: apps/v1
@@ -33,6 +37,9 @@ spec:
       containers:
         - name: grafana
           image: grafana/grafana:latest
+          # Reuse the image already on the node; Always forced a Docker Hub check on
+          # every start and left the pod in ImagePullBackOff whenever that failed.
+          imagePullPolicy: IfNotPresent
           env:
             - name: GF_SECURITY_ADMIN_USER
               value: admin
@@ -52,12 +59,24 @@ spec:
           volumeMounts:
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboard-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards
+              mountPath: /var/lib/grafana-dashboards
             - name: storage
               mountPath: /var/lib/grafana
       volumes:
         - name: datasources
           configMap:
             name: grafana-datasources
+        # Defined in 07-grafana-dashboards.yaml. Storage below is an emptyDir, so
+        # anything built in the UI is lost on restart; dashboards live here instead.
+        - name: dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards
         - name: storage
           emptyDir: {}
 ---
